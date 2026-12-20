@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     login: str = "off"  # OIDC login isn't built yet; the switch is here for the UI
     oidc_issuer: str = ""
     oidc_client_id: str = ""
+    # The budget dashboard's feed (its /api/forecast URL) for the Bills card and the bill to-dos. Empty = no bills.
+    budget_url: str = ""
     # Built Angular UI. The Docker image builds it in; without it, only the API is served.
     ui_dir: Path = Path("ui")
 

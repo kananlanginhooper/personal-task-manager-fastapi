@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import html
 from contextlib import asynccontextmanager
 
@@ -10,13 +11,17 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from app.api.routes import api_router
 from app.core.config import settings
 from app.db.session import create_all
+from app.services import bills
 from app.services.common import InvalidRequestError, NotFoundError
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):  # type: ignore[no-untyped-def]
     create_all()
+    loop = asyncio.create_task(bills.refresh_loop()) if settings.budget_url else None
     yield
+    if loop:
+        loop.cancel()
 
 
 def create_app() -> FastAPI:

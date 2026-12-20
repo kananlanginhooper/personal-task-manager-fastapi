@@ -23,6 +23,7 @@ from app.db.models import (
     now,
 )
 from app.schemas.log import ChangeIn, NoteIn, NotePatch
+from app.services import bills
 from app.services.common import get_or_404, log, new_id
 
 
@@ -41,6 +42,7 @@ def bootstrap(db: Session) -> dict[str, Any]:
         "awards": {a.id: a for a in db.scalars(select(TrophyAward))},
         "changes": list_changes(db, 80),
         "notes": list(db.scalars(select(Note).order_by(Note.at.desc()).limit(50))),
+        "bills": bills.card(),
     }
 
 

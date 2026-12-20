@@ -30,6 +30,17 @@ class RuntimeConfig(CamelModel):
     login: LoginConfig
 
 
+class BillOut(BaseModel):
+    """A bill on the Bills card, from the budget dashboard (services/bills.py)."""
+
+    name: str
+    amount: float | None = None
+    due: str
+    state: str  # due, overdue or check
+    category: str | None = None
+    taskId: str  # its to-do, once made (a week before it's due)
+
+
 class BootstrapOut(BaseModel):
     """Everything the page needs to draw itself, in one call. Keys are already camelCase."""
 
@@ -45,3 +56,4 @@ class BootstrapOut(BaseModel):
     awards: dict[str, AwardOut]
     changes: list[ChangeOut]
     notes: list[NoteOut]
+    bills: list[BillOut] = []
