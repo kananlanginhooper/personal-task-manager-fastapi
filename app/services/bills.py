@@ -55,7 +55,10 @@ def items_of(feed: dict[str, Any]) -> list[dict[str, Any]]:
         raw = [
             {"category": c.get("name") or c.get("label"), **i} for c in feed.get("categories") or [] for i in c.get("items") or []
         ]
-    return [i for i in raw if i.get("name") and i.get("next_date") and i.get("status") != "ended"]
+    # weekly entries are spending allowances (food, personal money), not bills to pay
+    return [
+        i for i in raw if i.get("name") and i.get("next_date") and i.get("status") != "ended" and i.get("frequency") != "weekly"
+    ]
 
 
 def key_of(item: dict[str, Any]) -> str:
@@ -92,18 +95,33 @@ def settles(item: dict[str, Any], due: str) -> bool:
     return item["next_date"] > due and bool(paid) and paid >= add_days(due, -EARLY_DAYS)
 
 
+def key_from(tid: str) -> str:
+    return tid[len(PREFIX) : -11]
+
+
 def sync(db: Session, items: list[dict[str, Any]], today: str) -> None:
-    """Make the to-dos for bills coming due, and close the ones the budget shows paid."""
+    """Make the to-dos for bills coming due, close the ones the budget shows paid, and set aside the ones the budget
+    has moved to another date or dropped (unless the person has moved that to-do themselves)."""
+    if not items:
+        return  # an empty feed is a budget hiccup, not every bill gone
+    live = {key_of(i): i for i in items}
     bills = {t.id: t for t in db.scalars(select(Task).where(Task.id.startswith(PREFIX)))}
-    for item in items:
-        mine = f"{PREFIX}{key_of(item)}-"
-        for t in bills.values():
-            if t.id.startswith(mine) and not t.done and t.status != "skipped" and settles(item, due_of(t.id)):
-                t.done, t.done_at = True, iso_now()
-                log(db, "done", t.title, task_id=t.id, extra={"source": "budget"})
+    for t in bills.values():
+        if t.done or t.status == "skipped":
+            continue
+        item, due = live.get(key_from(t.id)), due_of(t.id)
+        if item and settles(item, due):
+            t.done, t.done_at = True, iso_now()
+            log(db, "done", t.title, task_id=t.id, extra={"source": "budget"})
+        elif not t.moves and (item is None or item["next_date"] != due):
+            t.status = "skipped"
+            reason = f"the budget now has it due {item['next_date']}" if item else "no longer in the budget"
+            log(db, "skip", t.title, task_id=t.id, reason=reason, extra={"source": "budget"})
+    open_keys = {key_from(t.id) for t in bills.values() if not t.done and t.status != "skipped"}
+    for key, item in live.items():
         due = item["next_date"]
         tid = task_id(item, due)
-        if due <= add_days(today, TODO_DAYS) and tid not in bills:
+        if due <= add_days(today, TODO_DAYS) and tid not in bills and key not in open_keys:
             # made once: after that it's the person's to move, skip or check off
             t = Task(
                 id=tid,

@@ -83,3 +83,26 @@ def test_forecast_overdue_event_marks_the_bill_overdue():
     }
     bills._feed.update(today="2030-01-01", items=bills.items_of(feed))
     assert [(c["name"], c["state"]) for c in bills.card()] == [("Rent", "overdue"), ("Phone", "due")]
+
+
+def test_budget_moving_or_dropping_a_bill_sets_its_todo_aside(db):
+    bills.sync(db, [bill("phone", "2030-01-05"), bill("gym", "2030-01-04"), bill("car", "2030-01-03")], "2030-01-01")
+    db.get(Task, "bill-car-2030-01-03").moves = [{"type": "drag"}]
+    db.commit()
+    # the budget moves phone to the 4th, drops gym and car
+    bills.sync(db, [bill("phone", "2030-01-04"), bill("rent", "2030-01-20")], "2030-01-01")
+    t = todos(db)
+    assert t["bill-phone-2030-01-05"].status == "skipped" and not t["bill-phone-2030-01-04"].done
+    assert t["bill-gym-2030-01-04"].status == "skipped"
+    assert t["bill-car-2030-01-03"].status is None  # the person moved it, so it stays theirs
+
+
+def test_one_open_todo_per_bill_and_weekly_allowances_left_out(db):
+    bills.sync(db, [bill("phone", "2029-12-28")], "2030-01-01")
+    db.get(Task, "bill-phone-2029-12-28").moves = [{"type": "drag"}]
+    db.commit()
+    bills.sync(db, [bill("phone", "2030-01-04")], "2030-01-01")
+    assert list(todos(db)) == ["bill-phone-2029-12-28"]
+    assert bills.items_of({"items": [{**bill("food", "2030-01-02"), "frequency": "weekly"}]}) == []
+    bills.sync(db, [], "2030-01-01")  # an empty feed changes nothing
+    assert todos(db)["bill-phone-2029-12-28"].status is None
