@@ -44,7 +44,13 @@ _feed: dict[str, Any] = {"today": None, "items": []}
 def items_of(feed: dict[str, Any]) -> list[dict[str, Any]]:
     """The feed's live bills that have a next due date, in one flat list."""
     if isinstance(feed.get("items"), list):
-        raw = feed["items"]
+        # the forecast dates a bill that's past its day and not yet seen to today, with an "overdue" event
+        late = {
+            e.get("item_id")
+            for e in [*(e for a in feed.get("accounts") or [] for e in a.get("events") or []), *(feed.get("untracked") or [])]
+            if e.get("status") == "overdue"
+        }
+        raw = [{**i, "overdue": i.get("id") in late} for i in feed["items"]]
     else:
         raw = [
             {"category": c.get("name") or c.get("label"), **i} for c in feed.get("categories") or [] for i in c.get("items") or []
@@ -123,14 +129,16 @@ def card() -> list[dict[str, Any]]:
     horizon = add_days(today, CARD_DAYS)
     rows = sorted(
         (i for i in _feed["items"] if i["next_date"] <= horizon),
-        key=lambda i: (i["next_date"] >= today, i["next_date"], i["name"]),
+        key=lambda i: (not (i["next_date"] < today or i.get("overdue")), i["next_date"], i["name"]),
     )
     return [
         {
             "name": i["name"],
             "amount": i.get("amount"),
             "due": i["next_date"],
-            "state": "overdue" if i["next_date"] < today else ("check" if i.get("status") == "check" else "due"),
+            "state": "overdue"
+            if i["next_date"] < today or i.get("overdue")
+            else ("check" if i.get("status") == "check" else "due"),
             "category": i.get("category"),
             "taskId": task_id(i, i["next_date"]),
         }

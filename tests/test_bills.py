@@ -74,3 +74,12 @@ def test_kiosk_feed_shape():
     item = {"name": "Rent", "amount": 9, "next_date": "2030-01-05", "state": "due"}
     feed = {"categories": [{"name": "Housing", "items": [item]}]}
     assert bills.items_of(feed)[0]["category"] == "Housing"
+
+
+def test_forecast_overdue_event_marks_the_bill_overdue():
+    feed = {
+        "items": [bill("rent", "2030-01-01"), bill("phone", "2030-01-01")],
+        "accounts": [{"events": [{"item_id": "rent", "status": "overdue", "amount": -100}]}],
+    }
+    bills._feed.update(today="2030-01-01", items=bills.items_of(feed))
+    assert [(c["name"], c["state"]) for c in bills.card()] == [("Rent", "overdue"), ("Phone", "due")]
