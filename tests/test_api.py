@@ -91,3 +91,10 @@ def test_token_required_when_configured(client, monkeypatch):
     monkeypatch.setattr(settings, "api_token", "secret")
     assert client.get("/api/health").status_code == 401
     assert client.get("/api/health", headers={"Authorization": "Bearer secret"}).status_code == 200
+
+
+def test_start_must_be_a_clock_time(client):
+    t = client.post("/api/tasks", json={"title": "Late one", "date": "2030-01-07", "start": "23:30", "est": 15}).json()
+    assert client.post(f"/api/tasks/{t['id']}/move", json={"date": "2030-01-08", "start": "32:30"}).status_code == 422
+    assert client.post("/api/tasks", json={"title": "Bad", "date": "2030-01-07", "start": "24:00"}).status_code == 422
+    assert client.post(f"/api/tasks/{t['id']}/move", json={"date": "2030-01-08", "start": None}).status_code == 200
